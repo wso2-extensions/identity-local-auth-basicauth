@@ -547,7 +547,123 @@ public class UserResolveExecutorTestCase {
         verify(mockFlowUser).addClaims(any());
     }
 
+    // Tests for honoring the unlock time of a lock due to maximum failed login attempts.
+
+    @Test
+    public void testAccountLocked_withMaxAttemptsExceededReasonAndExpiredUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI, "MAX_ATTEMPTS_EXCEEDED"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, unlockTimeFromNow(-60000L)));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_COMPLETE);
+        verify(mockFlowUser).addClaims(any());
+    }
+
+    @Test
+    public void testAccountLocked_withMaxAttemptsExceededReasonAndFutureUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI, "MAX_ATTEMPTS_EXCEEDED"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, unlockTimeFromNow(600000L)));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_RETRY);
+        assertSingleErrorMessage(response, "The account is locked due to maximum failed login attempts.",
+                "{{account.locked.max.attempts}}");
+    }
+
+    @Test
+    public void testAccountLocked_withMaxAttemptsExceededReasonAndZeroUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI, "MAX_ATTEMPTS_EXCEEDED"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, "0"));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_RETRY);
+        assertSingleErrorMessage(response, "The account is locked due to maximum failed login attempts.",
+                "{{account.locked.max.attempts}}");
+    }
+
+    @Test
+    public void testAccountLocked_withMaxAttemptsExceededReasonAndInvalidUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI, "MAX_ATTEMPTS_EXCEEDED"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, "invalid"));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_RETRY);
+        assertSingleErrorMessage(response, "The account is locked due to maximum failed login attempts.",
+                "{{account.locked.max.attempts}}");
+    }
+
+    @Test
+    public void testAccountLocked_withAdminInitiatedReasonAndExpiredUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI, "ADMIN_INITIATED"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, unlockTimeFromNow(-60000L)));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_RETRY);
+        assertSingleErrorMessage(response, "The account has been locked by an administrator.",
+                "{{account.locked.admin.initiated}}");
+    }
+
+    @Test
+    public void testAccountLocked_withoutReasonAndExpiredUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, unlockTimeFromNow(-60000L)));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_RETRY);
+        assertSingleErrorMessage(response, "The account is locked.", "{{account.locked}}");
+    }
+
+    @Test
+    public void testAccountDisabled_withMaxAttemptsExceededReasonAndExpiredUnlockTime() throws Exception {
+
+        setupUserWithClaims(
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI, "true"),
+                buildClaim(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI, "MAX_ATTEMPTS_EXCEEDED"),
+                buildClaim(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM, unlockTimeFromNow(-60000L)),
+                buildClaim(FrameworkConstants.ACCOUNT_DISABLED_CLAIM_URI, "true"));
+        setupExecutorMetadata("notifyUserAccountStatus", "true");
+
+        ExecutorResponse response = userResolveExecutor.execute(mockContext);
+
+        Assert.assertEquals(response.getResult(), STATUS_RETRY);
+        assertSingleErrorMessage(response, "The account is disabled.", "{{account.disabled}}");
+    }
+
     // Helper methods.
+
+    private String unlockTimeFromNow(long offsetMillis) {
+
+        return String.valueOf(System.currentTimeMillis() + offsetMillis);
+    }
 
     private void setupExecutorMetadata(String key, String value) {
 
