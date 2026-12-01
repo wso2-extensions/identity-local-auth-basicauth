@@ -156,7 +156,8 @@ public class UserResolveExecutor implements Executor {
                         .filter(c -> c != null && c.getClaimUri() != null)
                         .collect(Collectors.toMap(Claim::getClaimUri, Claim::getValue));
                 if (isNotifyUserAccountStatusEnabled(context)) {
-                    if (Boolean.parseBoolean((String) claimMap.get(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI))) {
+                    if (Boolean.parseBoolean((String) claimMap.get(FrameworkConstants.ACCOUNT_LOCKED_CLAIM_URI))
+                            && !isMaxAttemptsLockExpired(claimMap)) {
                         String reason = (String) claimMap.get(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI);
                         IdentifierHandlerConstants.AccountLockedReason lockedReason =
                                 IdentifierHandlerConstants.AccountLockedReason.fromReason(reason);
@@ -202,6 +203,32 @@ public class UserResolveExecutor implements Executor {
             }
         }
         return executorResponse;
+    }
+
+    /**
+     * Checks whether the account is locked due to maximum failed login attempts and the unlock time of that lock
+     * has already passed.
+     *
+     * @param claimMap Claims of the resolved user.
+     * @return True if the account is locked due to maximum failed login attempts and the unlock time has passed.
+     */
+    private boolean isMaxAttemptsLockExpired(Map<String, String> claimMap) {
+
+        String lockedReason = claimMap.get(FrameworkConstants.ACCOUNT_LOCKED_REASON_CLAIM_URI);
+        if (!IdentifierHandlerConstants.AccountLockedReason.MAX_ATTEMPTS_EXCEEDED.name().equals(lockedReason)) {
+            return false;
+        }
+        String unlockTimeClaimValue = claimMap.get(FrameworkConstants.ACCOUNT_UNLOCK_TIME_CLAIM);
+        if (StringUtils.isBlank(unlockTimeClaimValue)) {
+            return false;
+        }
+        long unlockTime;
+        try {
+            unlockTime = Long.parseLong(unlockTimeClaimValue);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        return unlockTime > 0 && System.currentTimeMillis() >= unlockTime;
     }
 
     /**
